@@ -1,0 +1,131 @@
+# ======================================
+# Mini Smart City Planner - B.Tech Project
+# ======================================
+
+# Install required packages (run once in Colab)
+!pip install geopandas folium scikit-learn xgboost matplotlib nltk seaborn
+
+# ----------------------------
+# 1. Import Libraries
+# ----------------------------
+import pandas as pd
+import geopandas as gpd
+import folium
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_squared_error
+import matplotlib.pyplot as plt
+import seaborn as sns
+from itertools import permutations
+import numpy as np
+import nltk
+from nltk.sentiment import SentimentIntensityAnalyzer
+nltk.download('vader_lexicon')
+
+# ----------------------------
+# 2. Sample City Data
+# ----------------------------
+data = {
+    'Area': ['Area A', 'Area B', 'Area C', 'Area D'],
+    'Latitude': [28.7041, 28.7061, 28.7081, 28.7101],
+    'Longitude': [77.1025, 77.1050, 77.1080, 77.1100],
+    'Population': [5000, 7000, 6000, 4000],
+    'Traffic_Index': [50, 70, 65, 40],  # Sample traffic congestion
+    'Water_Usage': [120, 200, 150, 100]  # Sample utility usage
+}
+
+df = pd.DataFrame(data)
+gdf = gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.Longitude, df.Latitude))
+
+# ----------------------------
+# 3. Geospatial Visualization
+# ----------------------------
+m = folium.Map(location=[28.705, 77.105], zoom_start=14)
+for idx, row in gdf.iterrows():
+    folium.CircleMarker(
+        location=[row['Latitude'], row['Longitude']],
+        radius=10,
+        color='blue',
+        fill=True,
+        fill_color='blue',
+        popup=f"{row['Area']} | Pop: {row['Population']}"
+    ).add_to(m)
+m  # Displays interactive map
+
+# ----------------------------
+# 4. Traffic Prediction (Random Forest)
+# ----------------------------
+X = df[['Population']]
+y = df['Traffic_Index']
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+traffic_model = RandomForestRegressor(n_estimators=100, random_state=42)
+traffic_model.fit(X_train, y_train)
+y_pred_traffic = traffic_model.predict(X_test)
+print("Predicted Traffic Index:", y_pred_traffic)
+print("Traffic Prediction MSE:", mean_squared_error(y_test, y_pred_traffic))
+
+# ----------------------------
+# 5. Utility Prediction (Water Usage)
+# ----------------------------
+y_util = df['Water_Usage']
+util_model = RandomForestRegressor(n_estimators=100, random_state=42)
+util_model.fit(X_train, y_train)  # Reusing same train/test split
+y_pred_util = util_model.predict(X_test)
+print("Predicted Water Usage:", y_pred_util)
+print("Utility Prediction MSE:", mean_squared_error(y_test, y_pred_util))
+
+# ----------------------------
+# 6. Waste Collection Optimization (Shortest Route)
+# ----------------------------
+locations = [(row['Latitude'], row['Longitude']) for idx, row in df.iterrows()]
+
+def distance(p1, p2):
+    return np.sqrt((p1[0]-p2[0])*2 + (p1[1]-p2[1])*2)
+
+best_route = None
+min_distance = float('inf')
+
+for perm in permutations(locations):
+    dist = sum(distance(perm[i], perm[i+1]) for i in range(len(perm)-1))
+    if dist < min_distance:
+        min_distance = dist
+        best_route = perm
+
+print("Optimized Waste Collection Route:", best_route)
+print("Total Distance:", min_distance)
+
+# ----------------------------
+# 7. Citizen Feedback Analysis (NLP)
+# ----------------------------
+feedback = [
+    "Traffic is terrible in Area B.",
+    "Water supply is insufficient in Area C.",
+    "Waste collection is very slow in Area D.",
+    "Parks are well maintained in Area A."
+]
+
+sia = SentimentIntensityAnalyzer()
+print("\nCitizen Feedback Sentiment Analysis:")
+for f in feedback:
+    score = sia.polarity_scores(f)
+    print(f"Feedback: {f} | Sentiment: {score}")
+
+# ----------------------------
+# 8. Summary Report & Visualization
+# ----------------------------
+# Traffic vs Population
+plt.figure(figsize=(6,4))
+sns.scatterplot(x=df['Population'], y=df['Traffic_Index'], s=100, color='red')
+plt.title("Traffic Index vs Population")
+plt.xlabel("Population")
+plt.ylabel("Traffic Index")
+plt.show()
+
+# Water Usage vs Population
+plt.figure(figsize=(6,4))
+sns.barplot(x=df['Area'], y=df['Water_Usage'], palette="Blues_d")
+plt.title("Water Usage per Area")
+plt.xlabel("Area")
+plt.ylabel("Water Usage")
+plt.show()
